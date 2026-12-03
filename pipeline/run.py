@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from datetime import datetime, time as heure, timedelta
 from zoneinfo import ZoneInfo
 
@@ -204,6 +205,7 @@ class Veille:
                         continue                       # repli en direct au tour suivant de la boucle
                     return None                        # nouvel essai au prochain lancement
                 paquet["etat"] = "soumis"
+                paquet["soumis_le"] = self.maintenant().isoformat(timespec="seconds")
                 suffixe = f", coût estimé {info['cout_estime']:.2f} $" if nb == 1 else ""
                 self.journal(f"{nom} : {rang} de {len(reqs)} requêtes soumis ({paquet['id']}){suffixe}")
                 self.sauver()
@@ -212,8 +214,34 @@ class Veille:
             statut, details = self.fournisseur.etat_lot(paquet["id"])
             if statut == "en_cours":
                 compte = details.get("request_counts") or {}
-                self.journal(f"{nom} : {rang} en cours ({compte.get('completed', '?')}/{compte.get('total', '?')})")
+                avancement = f"{compte.get('completed', '?')}/{compte.get('total', '?')}"
+                heures, limite = self._age_heures(paquet), self.cfg["ia"].get("attente_max_lot_heures")
+                if limite and heures is not None and heures > limite:
+                    # Un lot qui traîne ne doit pas faire manquer la publication (semaine 2026-S48).
+                    if paquet.get("annulation") and heures > limite + 1:
+                        en_direct(paquet, reqs, rang, f"toujours en cours après {heures:.0f} h, annulation sans effet")
+                        continue
+                    if not paquet.get("annulation"):
+                        try:
+                            self.fournisseur.annuler_lot(paquet["id"])
+                        except Exception as e:  # noqa: BLE001 — sans annulation possible, on passe en direct
+                            en_direct(paquet, reqs, rang, f"en cours depuis {heures:.0f} h et impossible à "
+                                                          f"annuler ({type(e).__name__})")
+                            continue
+                        paquet["annulation"] = True
+                        self.journal(f"{nom} : {rang} en cours depuis {heures:.0f} h ({avancement}) : annulation "
+                                     f"demandée, les réponses déjà prêtes seront gardées")
+                        self.sauver()
+                        return None
+                self.journal(f"{nom} : {rang} en cours ({avancement})")
                 return None
+            if statut == "partiel":
+                # Lot expiré ou annulé : ses réponses prêtes servent, les autres partent en direct.
+                paquet["etat"], paquet["partiel"] = "termine", True
+                self.journal(f"{nom} : {rang} arrêté avant la fin ({details.get('status')}) : réponses "
+                             f"prêtes gardées, le reste traité en direct")
+                self.sauver()
+                continue
             if statut == "echec":
                 if _plafond_depasse(details) and len(reqs) > 1 and not paquet.get("divise"):
                     # Le lot dépasse le plafond de file d'attente du fournisseur : deux lots moitié
@@ -247,12 +275,27 @@ class Veille:
         manquants = [r for r in requetes if res.get(r["id"], (None,))[0] is None]
         if manquants:
             self.journal(f"{nom} : {len(manquants)} réponse(s) manquante(s) dans le lot, reprise en direct")
+            if any(p.get("partiel") for p in info["paquets"]):
+                stats = self.etat["stats"]
+                stats["requetes_en_direct_apres_refus"] = (stats.get("requetes_en_direct_apres_refus", 0)
+                                                           + len(manquants))
+                if os.environ.get("GITHUB_ACTIONS"):
+                    print(f"::warning::{nom} : {len(manquants)} requêtes d'un lot arrêté avant la fin "
+                          f"traitées en direct, au prix plein", flush=True)
             repris = self.fournisseur.direct(manquants, modele, 4)
             self._compter(nom, repris, modele, "direct")
             res.update(repris)
         if not tolerant:
             self._verifier_taux(nom, requetes, res)
         return res
+
+    def _age_heures(self, paquet):
+        """Heures écoulées depuis la soumission d'un lot ; None si elle n'est pas datée."""
+        try:
+            soumis = datetime.fromisoformat(paquet["soumis_le"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return (self.maintenant() - soumis).total_seconds() / 3600
 
     def _jetons_max_par_lot(self, modele):
         """Taille maximale d'un lot pour ce modèle, en jetons estimés ; None : pas de découpage."""
@@ -427,30 +470,50 @@ class Veille:
     def avancer(self):
         if self.etat["etape"] == "termine":
             print(f"{self.semaine.id} : veille déjà terminée")
-            return
+            return False
         kw = {"dossier": self.dossier_site} if self.dossier_site else {}
         if self.etat["etape"] == "collecte" and publication.semaine_publiee(self.semaine.id, **kw):
             print(f"{self.semaine.id} : déjà publiée, rien à faire")
-            return
+            return False
         if self.etat["etape"] == "collecte":
             # PubMed date ses entrées à l'heure de la côte est des États-Unis : on attend que
             # le dimanche y soit terminé (lundi 5 h UTC) pour ne manquer aucune entrée.
             debut = datetime.combine(self.semaine.dimanche + timedelta(days=1), heure(5, 0), ZoneInfo("UTC"))
             if self.maintenant() < debut:
                 print(f"{self.semaine.id} : collecte prévue à partir du lundi 5 h UTC")
-                return
+                return False
         self.verifier_echeance()
         while self.etat["etape"] != "termine":
-            continuer = getattr(self, f"etape_{self.etat['etape']}")()
+            etape = self.etat["etape"]
+            continuer = getattr(self, f"etape_{etape}")()
             self.sauver()
             if not continuer:
-                break
+                # Vrai si l'on attend la fin d'un lot d'IA : attendre sur place a alors un sens.
+                return etape in ("tri", "redaction", "synthese")
+        return False
 
     def verifier_echeance(self):
-        """La veille doit être publiée au plus tard le mardi 23 h (heure de Paris)."""
-        limite = datetime.combine(self.semaine.dimanche + timedelta(days=2), heure(23, 0), self.tz)
+        """La veille doit être publiée au plus tard le jeudi 23 h (heure de Paris).
+
+        Jusqu'au 2 décembre 2026 l'échéance était le mardi 23 h : la semaine 2026-S48, ralentie
+        par le fournisseur d'IA et par les lancements de GitHub, n'a pas été publiée."""
+        limite = datetime.combine(self.semaine.dimanche + timedelta(days=4), heure(23, 0), self.tz)
         if self.echeance and self.maintenant() > limite and ORDRE.index(self.etat["etape"]) < ORDRE.index("notification"):
             raise Echec(f"{self.semaine.id} : veille non publiée à l'échéance (étape {self.etat['etape']})")
+
+
+def avancer_en_attendant(veille, minutes, attendre=None, horloge=time.monotonic, pas=300):
+    """Fait avancer la veille et, tant qu'un lot d'IA est en cours, attend sur place puis recommence.
+
+    GitHub ne garantit pas un lancement par heure (quatre en deux jours pour 2026-S48) : un
+    lancement ne compte donc plus sur le suivant. minutes : durée maximale de l'attente ; 0 pour
+    ne pas attendre, None pour attendre sans limite."""
+    attendre = attendre or ia.attendre
+    debut = horloge()
+    en_attente = veille.avancer()
+    while en_attente and (minutes is None or horloge() - debut + pas <= minutes * 60):
+        attendre(pas)
+        en_attente = veille.avancer()
 
 
 def _sortie_github(cle, valeur):
@@ -468,9 +531,11 @@ def main(argv=None):
     a = sous.add_parser("avancer")
     a.add_argument("--semaine", default="")
     a.add_argument("--sans-echeance", action="store_true",
-                   help="lancement manuel : ne pas exiger une publication avant mardi 23 h")
+                   help="lancement manuel : ne pas exiger une publication avant jeudi 23 h")
     a.add_argument("--sans-attente", action="store_true",
-                   help="en mode lot, attend sur place la fin des lots (utile en local)")
+                   help="en mode lot, attend sur place la fin des lots, sans limite (utile en local)")
+    a.add_argument("--attendre", type=int, default=0, metavar="MINUTES",
+                   help="en mode lot, attend sur place la fin des lots pendant ce temps au plus")
     sous.add_parser("initialiser", help="écrit catalogue, réglages publics et index vide du site")
     args = p.parse_args(argv)
 
@@ -489,10 +554,7 @@ def main(argv=None):
 
     veille = Veille(semaine, cfg, echeance=not args.sans_echeance)
     try:
-        veille.avancer()
-        while args.sans_attente and veille.etat["etape"] not in ("termine", "notification"):
-            ia.attendre(120)
-            veille.avancer()
+        avancer_en_attendant(veille, minutes=None if args.sans_attente else args.attendre)
     except Echec as e:
         veille.journal(f"ÉCHEC : {e}")
         veille.sauver()

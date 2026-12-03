@@ -86,10 +86,19 @@ def test_collecte_attend_lundi_5h_utc(env, monkeypatch):
 
 
 def test_echeance_depassee(env, monkeypatch):
+    """L'échéance est le jeudi 23 h : une semaine lente sort en retard au lieu de ne jamais sortir."""
     monkeypatch.setenv("VEILLE_FOURNISSEUR", "demo")
-    v = nouvelle_veille(env, maintenant=datetime(2026, 11, 4, 9, 0, tzinfo=TZ))
+    v = nouvelle_veille(env, maintenant=datetime(2026, 11, 6, 9, 0, tzinfo=TZ))      # vendredi
     with pytest.raises(run.Echec):
         v.avancer()
+
+
+def test_mercredi_la_veille_est_encore_publiee(env, monkeypatch):
+    """Panne du 2/12/2026 (semaine 2026-S48) : passé mardi 23 h, le moteur refusait de continuer."""
+    monkeypatch.setenv("VEILLE_FOURNISSEUR", "demo")
+    v = nouvelle_veille(env, maintenant=datetime(2026, 11, 4, 18, 32, tzinfo=TZ))    # mercredi
+    v.avancer()
+    assert json.loads((env / "data" / "semaines" / "2026-S44.json").read_text())["fiches"]
 
 
 class FauxLot(ia.FournisseurDemo):
@@ -305,3 +314,149 @@ def test_soumission_refusee_deux_fois_passe_en_direct(env, monkeypatch):
     assert v.etat["lots"]["redaction"]["paquets"][0]["etat"] == "direct"
     assert any("soumission refusée" in ligne for ligne in v.etat["journal"])
     assert v.etat["stats"]["requetes_en_direct_apres_refus"] >= 1
+
+
+# --- Lots lents et lancements rares (panne du 30 novembre 2026, semaine 2026-S48) ---------------
+
+class LotLent(FauxLot):
+    """Comme OpenAI le 30/11/2026 : le lot de tri n'avance plus et ne se termine pas.
+
+    Une fois annulé, le lot rend les réponses déjà prêtes : ici, la première moitié.
+    """
+    annules = []
+    annulation_possible = True
+
+    def etat_lot(self, lot_id):
+        lot = FauxLot.soumis[lot_id]
+        if not lot["requetes"][0]["id"].startswith("tri"):
+            return super().etat_lot(lot_id)
+        if lot_id in LotLent.annules:
+            return "partiel", {"id": lot_id, "status": "cancelled"}
+        return "en_cours", {"id": lot_id, "request_counts": {"completed": 1, "total": len(lot["requetes"])}}
+
+    def annuler_lot(self, lot_id):
+        if not self.annulation_possible:
+            raise RuntimeError("annulation refusée")
+        LotLent.annules.append(lot_id)
+
+    def resultats_lot(self, details):
+        requetes = FauxLot.soumis[details["id"]]["requetes"]
+        if details.get("status") == "cancelled":
+            requetes = requetes[: len(requetes) // 2]
+        return self.direct(requetes, "x")
+
+
+def test_lot_trop_lent_annule_puis_termine_en_direct(env, monkeypatch):
+    """Un lot qui traîne plus de 12 heures est annulé : ses réponses prêtes sont gardées, le reste part en direct."""
+    FauxLot.soumis, LotLent.annules, LotLent.annulation_possible = {}, [], True
+    monkeypatch.setattr(ia, "fournisseur", lambda cfg: LotLent(str(REPONSES)))
+    v = derouler(env, attente_max_lot_heures=12)
+    assert v.etat["etape"] == "termine"
+    assert json.loads((env / "data" / "semaines" / "2026-S44.json").read_text())["fiches"]
+    assert len(LotLent.annules) == 1
+    journal = "\n".join(v.etat["journal"])
+    assert "annulation demandée" in journal and "arrêté avant la fin" in journal
+    assert v.etat["stats"]["requetes_en_direct_apres_refus"] >= 1
+    # Avant 12 heures d'attente, rien n'est annulé.
+    lignes = [l for l in v.etat["journal"] if "annulation demandée" in l]
+    assert lignes[0][:16] >= "2026-11-02 18:17"
+
+
+def test_lot_lent_impossible_a_annuler_part_en_direct(env, monkeypatch):
+    FauxLot.soumis, LotLent.annules, LotLent.annulation_possible = {}, [], False
+    monkeypatch.setattr(ia, "fournisseur", lambda cfg: LotLent(str(REPONSES)))
+    v = derouler(env, attente_max_lot_heures=12)
+    assert v.etat["etape"] == "termine"
+    assert v.etat["lots"]["tri"]["paquets"][0]["etat"] == "direct"
+
+
+def test_lot_expire_garde_ses_reponses_pretes(env, monkeypatch):
+    """Un lot expiré n'est plus resoumis en entier : ses réponses prêtes servent, le reste part en direct."""
+    class Expire(FauxLot):
+        def etat_lot(self, lot_id):
+            return "partiel", {"id": lot_id, "status": "expired"}
+
+        def resultats_lot(self, details):
+            requetes = FauxLot.soumis[details["id"]]["requetes"]
+            return self.direct(requetes[:1], "x")
+
+    FauxLot.soumis = {}
+    monkeypatch.setattr(ia, "fournisseur", lambda cfg: Expire(str(REPONSES)))
+    v = derouler(env)
+    assert v.etat["etape"] == "termine"
+    assert len(FauxLot.soumis) == 3                 # tri, rédaction, synthèses : aucun lot soumis deux fois
+    assert all(p["etat"] == "termine" for p in v.etat["lots"]["redaction"]["paquets"])
+
+
+def test_un_seul_lancement_attend_les_lots_et_publie(env, monkeypatch):
+    """GitHub ne lance pas le moteur chaque heure : un lancement attend lui-même la fin des lots."""
+    FauxLot.soumis = {}
+    monkeypatch.setattr(ia, "fournisseur", lambda cfg: FauxLot(str(REPONSES)))
+    pauses, horloge = [], [0]
+    v = nouvelle_veille(env, maintenant=datetime(2026, 11, 2, 12, 48, tzinfo=TZ), mode="lot")
+    run.avancer_en_attendant(v, minutes=240, attendre=lambda s: (pauses.append(s), horloge.__setitem__(0, horloge[0] + s)),
+                             horloge=lambda: horloge[0])
+    assert v.etat["etape"] in ("notification", "termine")
+    assert json.loads((env / "data" / "semaines" / "2026-S44.json").read_text())["fiches"]
+    assert pauses and sum(pauses) <= 240 * 60
+
+
+def test_l_attente_est_bornee(env, monkeypatch):
+    FauxLot.soumis, LotLent.annules = {}, []
+    monkeypatch.setattr(ia, "fournisseur", lambda cfg: LotLent(str(REPONSES)))
+    horloge = [0]
+    v = nouvelle_veille(env, maintenant=datetime(2026, 11, 2, 12, 48, tzinfo=TZ), mode="lot")
+    run.avancer_en_attendant(v, minutes=30, attendre=lambda s: horloge.__setitem__(0, horloge[0] + s),
+                             horloge=lambda: horloge[0])
+    assert v.etat["etape"] == "tri" and horloge[0] <= 30 * 60 + 300
+
+
+def test_sans_lot_en_cours_pas_d_attente(env, monkeypatch):
+    """Semaine déjà publiée : le lancement se termine tout de suite."""
+    monkeypatch.setenv("VEILLE_FOURNISSEUR", "demo")
+    nouvelle_veille(env).avancer()
+    pauses = []
+    v = nouvelle_veille(env)
+    run.avancer_en_attendant(v, minutes=240, attendre=pauses.append, horloge=lambda: 0)
+    assert pauses == []
+
+
+def test_rejeu_de_la_semaine_s48(env, monkeypatch):
+    """Rejeu de la panne : GitHub ne lance le moteur que quatre fois, et le lot de tri ne finit pas.
+
+    Horaires réels des lancements du 30 novembre au 2 décembre 2026, transposés sur la semaine de
+    démonstration (lundi 2 novembre). Les autres lots mettent 100 minutes, comme en S47."""
+    from datetime import timedelta
+    horloge = {"t": None}
+
+    class Fournisseur(LotLent):
+        def soumettre_lot(self, requetes, modele, description=""):
+            ident = super().soumettre_lot(requetes, modele, description)
+            FauxLot.soumis[ident]["le"] = horloge["t"]
+            return ident
+
+        def etat_lot(self, lot_id):
+            lot = FauxLot.soumis[lot_id]
+            if lot["requetes"][0]["id"].startswith("tri"):
+                return LotLent.etat_lot(self, lot_id)
+            pret = horloge["t"] - lot["le"] >= timedelta(minutes=100)
+            return ("termine" if pret else "en_cours"), {"id": lot_id, "request_counts": {}}
+
+    FauxLot.soumis, LotLent.annules, LotLent.annulation_possible = {}, [], True
+    monkeypatch.setattr(ia, "fournisseur", lambda cfg: Fournisseur(str(REPONSES)))
+    lancements = [datetime(2026, 11, 2, 12, 48, tzinfo=TZ), datetime(2026, 11, 3, 3, 28, tzinfo=TZ),
+                  datetime(2026, 11, 3, 22, 26, tzinfo=TZ), datetime(2026, 11, 4, 18, 32, tzinfo=TZ)]
+    publie_le = None
+    for debut in lancements:
+        horloge["t"] = debut
+        cfg = charger_config()
+        cfg["ia"].update({"fournisseur": "demo", "mode": "lot"})
+        v = run.Veille(depuis_id("2026-S44"), cfg, charger_catalogue(), dossier_site=env)
+        v.maintenant = lambda: horloge["t"]
+        run.avancer_en_attendant(v, minutes=240, attendre=lambda s: horloge.__setitem__("t", horloge["t"] + timedelta(seconds=s)),
+                                 horloge=lambda: (horloge["t"] - debut).total_seconds())
+        if publie_le is None and (env / "data" / "semaines" / "2026-S44.json").exists():
+            publie_le = horloge["t"]
+    assert publie_le is not None, "la semaine doit être publiée"
+    assert publie_le < datetime(2026, 11, 5, 23, 0, tzinfo=TZ)      # avant l'échéance du jeudi 23 h
+    assert len(LotLent.annules) == 1                                 # le lot de tri, annulé après 12 heures

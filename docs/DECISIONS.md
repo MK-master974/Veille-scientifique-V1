@@ -322,6 +322,9 @@ Décisions du 14 novembre 2026, par questionnaire, après la mesure qui tranche 
 | VS-D79 | Demande de fusion du changement de VS-D77 (champ `jugement_valide`, étiquette « non évaluable » tant qu'il est faux, `points_releves`) ouverte sans attendre | Validée le 14 novembre 2026 (questionnaire) |
 | VS-D80 | La veille 2026-S46 (9 au 15 novembre) n'est pas publiée. Constat du 18 novembre, dans les journaux GitHub : lundi 16, le fournisseur d'IA a refusé deux fois le lot de rédaction (949 études, contre 806 en S45) pour dépassement du plafond de sa file d'attente (1 350 000 jetons), et l'échéance du mardi 23 h est passée. Le lot était 40 % plus gros que celui de S45 pour deux raisons de poids voisin : davantage d'études, et une consigne de rédaction allongée le 11 novembre (VS-D6). Options écartées : la publier en traitement immédiat (environ 6,50 $ estimés) ou après correction. La mesure des niveaux d'accès de S46 (VS-D22) n'a donc pas lieu | Validée le 18 novembre 2026 (questionnaire) |
 | VS-D81 | Corriger le moteur avant la veille du 23 novembre : découper chaque étape en lots sous le plafond du fournisseur, et faire partir en traitement immédiat, au prix plein, un lot refusé deux fois, au lieu d'arrêter la veille. Options écartées : tout passer en traitement immédiat (coût doublé chaque semaine) ou ne rien changer | Validée le 18 novembre 2026 (questionnaire), réalisée (demande de fusion n° 21). Complétée après une relecture indépendante : lot coupé en deux en cas de dépassement, soumission refusée traitée de la même façon, avertissement en cas de prix plein. Première vérification réelle : la veille 2026-S47 |
+| VS-D82 | La veille 2026-S48 (23 au 29 novembre) n'est pas publiée, et sa reprise est mise en pause. Constat du 3 décembre, dans les journaux GitHub : le moteur n'a été lancé que quatre fois les 30 novembre et 1er décembre, contre une quinzaine par jour d'habitude ; le lot de tri (1 731 références) n'était pas terminé après 33 heures ; l'échéance du mardi 23 h est passée pendant le tri. La semaine 2026-S47 avait été publiée normalement le 23 novembre (854 fiches, 3,36 $), avec la correction de VS-D81 : rédaction en deux lots | Validée le 3 décembre 2026 (questionnaire) |
+| VS-D83 | Rendre le moteur autonome : chaque lancement attend lui-même la fin des lots (quatre heures au plus) ; l'échéance passe du mardi au jeudi 23 h ; un lot encore en cours après 12 heures est annulé, ses réponses prêtes sont gardées et le reste part en traitement immédiat ; un lot expiré est traité de la même façon. Options écartées : ne changer que le calendrier, ou ne rien changer | Validée le 3 décembre 2026 (questionnaire), réalisée ; non vérifiée en conditions réelles |
+| VS-D84 | **La publication hebdomadaire est suspendue** jusqu'à ce que le porteur du projet relance le projet : le lancement planifié est retiré de `veille.yml`, donc aucun coût et aucune publication. Le lancement manuel reste possible. Cette décision suspend la règle « la publication hebdomadaire reste automatique », qui s'applique de nouveau à la reprise. Pour reprendre : remettre le bloc `schedule` indiqué en tête de `veille.yml` | Validée le 3 décembre 2026 (questionnaire) |
 
 **Numérotation.** Ce registre fait foi : les décisions y sont numérotées dans l'ordre où elles
 sont prises. Le plan de Veille Santé (section 15) avait numéroté à l'avance des décisions
@@ -337,7 +340,8 @@ attendues, de D8 à D18 ; ces numéros ne correspondent pas à ceux du registre.
 
 ## 7. Règles permanentes
 
-- La publication hebdomadaire reste automatique et ne dépend d'aucun autre outil ni d'aucune
+- Suspendue depuis le 3 décembre 2026 (VS-D84) ; s'applique de nouveau à la reprise du projet.
+  La publication hebdomadaire reste automatique et ne dépend d'aucun autre outil ni d'aucune
   autre application.
 - Le transfert de connaissances vers Évalys suit un circuit distinct, sélectif, validé par un
   humain. Aucune fiche n'y part automatiquement.

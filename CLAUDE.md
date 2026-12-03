@@ -14,6 +14,8 @@ Lis d'abord [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (comment c'est construi
    porteur du projet. Présente d'abord le constat et les options, avec le coût s'il change.
 2. **La publication hebdomadaire reste automatique.** Aucune évolution ne doit la bloquer, ni la
    faire dépendre d'une validation manuelle, d'un autre outil ou d'une autre application.
+   Elle est suspendue par le porteur du projet depuis le 3 décembre 2026 (VS-D84) : ne la relance
+   pas sans son accord.
 3. **Les décisions validées tiennent.** N'en remets aucune en cause sans le signaler, expliquer
    les conséquences et demander.
 4. **Aucune invention.** Ne présente comme fait que ce qui est vérifié dans le dépôt, les tests ou
