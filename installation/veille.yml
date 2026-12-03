@@ -1,11 +1,18 @@
 name: Veille hebdomadaire
 
-# Toutes les heures le lundi et le mardi (UTC). Chaque lancement fait avancer la veille
-# de la semaine précédente : collecte, tri, rédaction, contrôle, publication, notification.
-# Une fois la semaine terminée, les lancements suivants s'arrêtent en quelques secondes.
+# Chaque lancement fait avancer la veille de la semaine précédente : collecte, tri, rédaction,
+# contrôle, publication, notification. Tant qu'un lot d'IA est en cours, il attend sur place
+# (quatre heures au plus) au lieu de compter sur le lancement suivant. Une fois la semaine
+# terminée, les lancements suivants s'arrêtent en quelques secondes.
+#
+# PUBLICATION AUTOMATIQUE SUSPENDUE depuis le 3 décembre 2026, à la demande du porteur du projet
+# (décision VS-D84) : aucun lancement planifié, donc aucun coût et aucune publication. Le bouton
+# « Run workflow » reste utilisable. Pour reprendre la veille hebdomadaire, remettre les deux
+# lignes ci-dessous sous « on: », ici et dans installation/veille.yml :
+#   schedule:
+#     - cron: "17 * * * *"
+# (toutes les heures, tous les jours : l'échéance est le jeudi 23 h, heure de Paris).
 on:
-  schedule:
-    - cron: "17 * * * 1,2"
   workflow_dispatch:
     inputs:
       semaine:
@@ -29,7 +36,7 @@ concurrency:
 jobs:
   veille:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350
     outputs:
       publie: ${{ steps.avancer.outputs.publie }}
     steps:
@@ -67,6 +74,7 @@ jobs:
           VEILLE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.direct && 'direct' || '' }}
         run: >
           python -m pipeline.run avancer --semaine "${{ steps.semaine.outputs.semaine }}"
+          --attendre 240
           ${{ github.event_name == 'workflow_dispatch' && '--sans-echeance' || '' }}
 
       - uses: actions/cache/save@v4

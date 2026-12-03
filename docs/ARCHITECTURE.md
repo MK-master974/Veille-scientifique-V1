@@ -9,7 +9,7 @@ Voir aussi [DECISIONS.md](DECISIONS.md) pour les décisions et leurs raisons, et
 ## Vue d'ensemble
 
 ```
-GitHub Actions — workflow « Veille hebdomadaire », toutes les heures le lundi et le mardi (UTC)
+GitHub Actions — workflow « Veille hebdomadaire » (lancement planifié suspendu depuis le 3 décembre 2026)
   python -m pipeline.run avancer          (l'état de la semaine est gardé dans le cache d'Actions)
     1. collecte      PubMed (API E-utilities) + flux RSS de la HAS
     2. tri           IA, une requête par référence (traitement différé)
@@ -123,8 +123,11 @@ le dossier est aussi gardé 90 jours en artefact (voir « Workflows »).
 - **Notification** : au lancement qui suit la publication, entre `notifier_a_partir_de` (7 h 30)
   et 21 h, heure de Paris.
 - **Récapitulatif mensuel** : le premier lundi du mois, pour les abonnés « mensuel ».
-- **Échéance** : mardi 23 h, heure de Paris. Au-delà, le lancement échoue et GitHub envoie un
-  e-mail d'alerte. Les lancements manuels n'ont pas d'échéance.
+- **Échéance** : jeudi 23 h, heure de Paris (mardi 23 h jusqu'au 2 décembre 2026). Au-delà, le
+  lancement échoue et GitHub envoie un e-mail d'alerte. Les lancements manuels n'ont pas
+  d'échéance.
+- **Attente sur place** : tant qu'un lot d'IA est en cours, le lancement le relit toutes les cinq
+  minutes au lieu de s'arrêter, pendant la durée donnée par `--attendre`.
 
 ### Collecte (`collecte.py`)
 
@@ -176,8 +179,13 @@ le dossier est aussi gardé 90 jours en artefact (voir « Workflows »).
     mode direct, au prix plein, et la veille continue. Le journal le signale, GitHub affiche un
     avertissement, et le nombre de requêtes concernées est noté dans les statistiques
     (`requetes_en_direct_apres_refus`). Ce repli n'est pas borné par le budget hebdomadaire.
+  - **Lot trop lent** : un lot encore en cours après `attente_max_lot_heures` (12 heures) est
+    annulé. Les réponses déjà prêtes sont gardées, les autres partent en mode direct. Il en va de
+    même pour un lot expiré : il n'est plus resoumis en entier.
   - Avant le 18 novembre 2026, toute la rédaction partait en un seul lot et un second échec
-    arrêtait la veille : la semaine 2026-S46 n'a pas été publiée pour cette raison.
+    arrêtait la veille : la semaine 2026-S46 n'a pas été publiée pour cette raison. La semaine
+    2026-S48 ne l'a pas été non plus : le lot de tri n'était pas fini après 33 heures, GitHub n'a
+    lancé le moteur que quatre fois, et l'échéance du mardi est passée.
 - **Mode direct** : 8 requêtes en parallèle. Utilisé par les lancements manuels « Tout traiter en
   une fois » et par Mistral.
 - **Garde-fous** :
@@ -382,8 +390,13 @@ produit ni par le moteur ni par l'application pour l'instant.
 
 **`veille.yml`**
 
-- Déclencheurs : toutes les heures le lundi et le mardi (UTC), et lancement manuel avec le choix
-  de la semaine et du mode direct. GitHub ne garantit pas l'heure exacte des lancements planifiés.
+- Déclencheurs : **le lancement planifié est suspendu depuis le 3 décembre 2026** (VS-D84), à la
+  demande du porteur du projet. Reste le lancement manuel, avec le choix de la semaine et du mode
+  direct. Pour reprendre la veille hebdomadaire, remettre le bloc `schedule` indiqué en tête de
+  `veille.yml`, ici et dans `installation/` : toutes les heures, tous les jours.
+- GitHub ne garantit ni l'heure ni le nombre des lancements planifiés : quatre en deux jours pour
+  la semaine 2026-S48, contre une quinzaine par jour les semaines précédentes. Chaque lancement
+  attend donc lui-même la fin des lots d'IA, quatre heures au plus (`--attendre 240`).
 - Tâche `veille` : installation, calcul de la semaine, restauration du cache de travail,
   `pipeline.run avancer` avec les secrets, sauvegarde du cache. Si une publication a eu lieu :
   commit de `site/data` par `veille-sante[bot]`, résumé chiffré dans le journal, et dossier de

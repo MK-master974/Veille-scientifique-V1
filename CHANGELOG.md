@@ -5,7 +5,18 @@ Les versions sont numérotées MAJEUR.MINEUR.CORRECTIF et étiquetées dans Git.
 
 ## Non publié
 
+### Suspendu
+- **Publication hebdomadaire suspendue depuis le 3 décembre 2026**, à la demande du porteur du
+  projet (VS-D84). Le lancement planifié est retiré de `veille.yml` : aucun coût, aucune nouvelle
+  semaine. Les semaines déjà publiées restent en ligne. Le lancement manuel reste possible.
+
 ### Corrigé
+- Moteur de la veille : la semaine 2026-S48 n'a pas été publiée (VS-D82). GitHub n'a lancé le
+  moteur que quatre fois en deux jours, le lot de tri n'était pas fini après 33 heures, et
+  l'échéance du mardi 23 h est passée. Désormais (VS-D83) un lancement attend lui-même la fin des
+  lots, quatre heures au plus ; l'échéance est le jeudi 23 h ; un lot encore en cours après
+  12 heures est annulé, ses réponses prêtes sont gardées et le reste part en mode direct ; un lot
+  expiré n'est plus resoumis en entier.
 - Moteur de la veille : la semaine 2026-S46 n'a pas été publiée. Le 16 novembre 2026, le
   fournisseur d'IA a refusé deux fois le lot de rédaction (949 études), trop gros pour sa file
   d'attente, et le moteur s'est arrêté. Désormais chaque étape est découpée en lots plus petits

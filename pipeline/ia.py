@@ -136,14 +136,22 @@ class FournisseurOpenAI(FournisseurCompatibleOpenAI):
         return lot["id"]
 
     def etat_lot(self, lot_id):
-        """Renvoie ("en_cours" | "termine" | "echec", infos)."""
+        """Renvoie ("en_cours" | "termine" | "partiel" | "echec", infos).
+
+        « partiel » : lot expiré ou annulé. Ses réponses déjà prêtes restent lisibles."""
         lot = requete("GET", f"{self.url}/batches/{lot_id}", headers=self.entetes).json()
         statut = lot.get("status")
         if statut == "completed":
             return "termine", lot
-        if statut in ("failed", "expired", "cancelled"):
+        if statut in ("expired", "cancelled"):
+            return "partiel", lot
+        if statut == "failed":
             return "echec", lot
         return "en_cours", lot
+
+    def annuler_lot(self, lot_id):
+        """Demande l'arrêt d'un lot. Il passe « cancelled » quelques minutes plus tard."""
+        requete("POST", f"{self.url}/batches/{lot_id}/cancel", headers=self.entetes)
 
     def resultats_lot(self, lot):
         resultats = {}
