@@ -5,6 +5,10 @@ Les versions sont numérotées MAJEUR.MINEUR.CORRECTIF et étiquetées dans Git.
 
 ## Non publié
 
+### Modifié
+- Plafond de dépense d'IA d'une veille abaissé de 8 $ à 5 $ (VS-D87). La veille hebdomadaire reste
+  arrêtée ; elle ne tourne qu'à la demande du porteur du projet, pour des essais (VS-D86).
+
 ### Suspendu
 - **Publication hebdomadaire suspendue depuis le 3 décembre 2026**, à la demande du porteur du
   projet (VS-D84). Le lancement planifié est retiré de `veille.yml` : aucun coût, aucune nouvelle

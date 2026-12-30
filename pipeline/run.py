@@ -327,7 +327,7 @@ class Veille:
         self.etat["couts"][nom] = round(self.etat["couts"].get(nom, 0) + cout, 4)
 
     def budget_restant(self):
-        return float(self.cfg["ia"].get("budget_max_usd_semaine", 8)) - sum(self.etat["couts"].values()) \
+        return float(self.cfg["ia"].get("budget_max_usd_semaine", 5)) - sum(self.etat["couts"].values()) \
             - sum(l.get("cout_estime", 0) for k, l in self.etat["lots"].items() if k not in self.etat["couts"])
 
     # --- étapes -----------------------------------------------------------------------------

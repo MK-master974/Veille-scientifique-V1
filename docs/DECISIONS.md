@@ -326,6 +326,18 @@ Décisions du 14 novembre 2026, par questionnaire, après la mesure qui tranche 
 | VS-D83 | Rendre le moteur autonome : chaque lancement attend lui-même la fin des lots (quatre heures au plus) ; l'échéance passe du mardi au jeudi 23 h ; un lot encore en cours après 12 heures est annulé, ses réponses prêtes sont gardées et le reste part en traitement immédiat ; un lot expiré est traité de la même façon. Options écartées : ne changer que le calendrier, ou ne rien changer | Validée le 3 décembre 2026 (questionnaire), réalisée ; non vérifiée en conditions réelles |
 | VS-D84 | **La publication hebdomadaire est suspendue** jusqu'à ce que le porteur du projet relance le projet : le lancement planifié est retiré de `veille.yml`, donc aucun coût et aucune publication. Le lancement manuel reste possible. Cette décision suspend la règle « la publication hebdomadaire reste automatique », qui s'applique de nouveau à la reprise. Pour reprendre : remettre le bloc `schedule` indiqué en tête de `veille.yml` | Validée le 3 décembre 2026 (questionnaire) |
 
+Décisions de la reprise du projet, prises sur une page à cocher le 30 décembre 2026 (consigne
+CONS-2026-12-11-01 du dépôt de coordination, lu au commit `6d989ac`, paquet de contexte `1d3cf81`) :
+
+| Référence | Décision | Statut |
+| --- | --- | --- |
+| VS-D85 | Le projet sort de sa pause par l'étude de fiabilisation (phase 1) seule. La veille hebdomadaire reste arrêtée : VS-D84 tient toujours pour le lancement automatique | Validée le 30 décembre 2026 (page à cocher) |
+| VS-D86 | Rythme de la veille : à la demande du porteur du projet, pour des essais pendant le développement de l'application. Aucun lancement planifié ; chaque essai est demandé par lui et son coût est annoncé avant. Options écartées : chaque lundi, un lundi sur deux | Validée le 30 décembre 2026 (page à cocher) |
+| VS-D87 | Plafond de dépense d'IA d'une veille : 5 $ au lieu de 8 $ (`budget_max_usd_semaine`). Conséquence : au tarif différé, une veille de la taille de S47 (3,36 $) passe entière ; en traitement immédiat, au prix plein, 35 à 40 % des études, les moins prioritaires, ne seraient pas rédigées (estimation). Limite connue, non corrigée : le passage au prix plein d'un lot refusé, expiré ou trop lent n'est pas borné par ce plafond | Validée le 30 décembre 2026 (page à cocher), réalisée |
+| VS-D88 | Aucune semaine manquée n'est rattrapée : 2026-S46, S48 (pannes) et S49 à S52 (pause) restent non publiées | Validée le 30 décembre 2026 (page à cocher) |
+| VS-D89 | L'étude reprend par un état des lieux, sans IA et sans coût : ce qui est fait, ce qui reste, ce que la suite coûterait. Il est présenté sur une page à cocher avant toute dépense. Option écartée : passer directement à la séance 8 | Validée le 30 décembre 2026 (page à cocher) |
+| VS-D90 | L'étude est menée dans une conversation de développement neuve, avec une note de reprise | Validée le 30 décembre 2026 (page à cocher) |
+
 **Numérotation.** Ce registre fait foi : les décisions y sont numérotées dans l'ordre où elles
 sont prises. Le plan de Veille Santé (section 15) avait numéroté à l'avance des décisions
 attendues, de D8 à D18 ; ces numéros ne correspondent pas à ceux du registre.
@@ -340,7 +352,9 @@ attendues, de D8 à D18 ; ces numéros ne correspondent pas à ceux du registre.
 
 ## 7. Règles permanentes
 
-- Suspendue depuis le 3 décembre 2026 (VS-D84) ; s'applique de nouveau à la reprise du projet.
+- Suspendue depuis le 3 décembre 2026 (VS-D84) ; la veille ne tourne qu'à la demande du porteur du
+  projet, pour des essais (VS-D86). La règle s'appliquera de nouveau quand il relancera la veille
+  hebdomadaire :
   La publication hebdomadaire reste automatique et ne dépend d'aucun autre outil ni d'aucune
   autre application.
 - Le transfert de connaissances vers Évalys suit un circuit distinct, sélectif, validé par un

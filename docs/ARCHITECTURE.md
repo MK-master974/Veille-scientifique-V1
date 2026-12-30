@@ -190,8 +190,10 @@ le dossier est aussi gardé 90 jours en artefact (voir « Workflows »).
   une fois » et par Mistral.
 - **Garde-fous** :
   - coût estimé à 1 jeton pour 3 caractères, avec les prix de `prix_usd_par_million` ;
-  - budget hebdomadaire `budget_max_usd_semaine` : la moitié au plus pour le tri, 85 % du reste
-    pour la rédaction, réduction par pas de 10 % ;
+  - budget hebdomadaire `budget_max_usd_semaine` (5 $ depuis le 30 décembre 2026, VS-D87 ; 8 $
+    avant) : la moitié au plus pour le tri, 85 % du reste pour la rédaction, réduction par pas de
+    10 %. Limite connue : le passage au prix plein d'un lot refusé, expiré ou trop lent n'est pas
+    borné par ce budget ;
   - échec du lancement si plus de 30 % des réponses manquent au tri ou à la rédaction. Les
     synthèses en sont exemptées : elles ont une version de secours sans IA.
 
